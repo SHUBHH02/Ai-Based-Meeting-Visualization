@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meeting Visualization System</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="./script.js"></script>
+    <script type="module" src="./react.js"></script>
+</head>
+<body>
+    <header class="header">
+        <div class="header-inner">
+            <div class="brand">
+                <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                <div>
+                    <h1>MeetVisual</h1>
+                    <p>AI Powered Analysis</p>
+                </div>
+            </div>
+            <span class="version">Meeting Audio Upload</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="intro">
+            <h2>Meeting audio</h2>
+            <p>Upload a recorded meeting, listen to the audio and view its result.</p>
+        </div>
+
+        <section class="panel" aria-labelledby="upload-heading">
+            <div class="section-title">
+                <span class="step">01</span>
+                <h3 id="upload-heading">Upload audio file</h3>
+            </div>
+            <div class="upload-area">
+                <div class="file-area">
+                    <label for="audioFile">Choose a meeting recording</label>
+                    <input type="file" id="audioFile" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm">
+                    <small>Supported formats depend on your browser. Try WAV or MP3.</small>
+                </div>
+                <button id="uploadBtn" class="primary">Upload</button>
+            </div>
+            <p class="status" id="status" role="status">No audio uploaded.</p>
+        </section>
+                 
+        <section class="panel" aria-labelledby="player-heading">
+            <div class="section-title">
+                <span class="step">02</span>
+                <h3 id="player-heading">Audio visualization</h3>
+                <span class="player-status" id="playerStatus">Waiting for audio</span>
+            </div>
+            <div class="file-name" id="fileName">No file selected</div>
+            <div class="wave-box">
+                <div class="wave-label"><span>Audio waveform</span><span>Amplitude</span></div>
+                <svg id="waveform" viewBox="0 0 800 150" preserveAspectRatio="none" role="img" aria-label="Recorded audio amplitude waveform">
+                    <line class="grid-line" x1="0" y1="25" x2="800" y2="25"/>
+                    <line class="grid-line" x1="0" y1="125" x2="800" y2="125"/>
+                    <line class="center-line" x1="0" y1="75" x2="800" y2="75"/>
+                    <path id="wavePath" d=""/>
+                    <line id="cursor" x1="0" y1="0" x2="0" y2="150" visibility="hidden"/>
+                </svg>
+                <input id="seek" type="range" min="0" max="1" value="0" step="0.01" disabled aria-label="Audio playback position">
+                <div class="time"><span id="elapsed">00:00</span><span id="duration">00:00</span></div>
+            </div>
+            <audio id="audio" preload="metadata"></audio>
+            <div class="player-controls">
+                <div class="buttons">
+                    <button id="playBtn" class="primary" disabled>▶ Play</button>
+                    <button id="stopBtn" class="secondary" disabled>■ Stop</button>
+                </div>
+                <span class="hint">Use the slider to move through the recording.</span>
+            </div>
+            <div class="result-action">
+                <button id="resultBtn" class="primary" disabled>View Result <span aria-hidden="true">→</span></button>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="summary-heading">
+            <div class="section-title">
+                <span class="step">03</span>
+                <h3 id="summary-heading">Meeting summary</h3>
+            </div>
+            <div class="summary-box" aria-live="polite">
+                <div id="resultDetails" hidden>
+                    <p><strong>Audio file:</strong> <span id="resultFile"></span></p>
+                    <p><strong>Meeting duration:</strong> <span id="resultDuration"></span></p>
+                </div>
+                <p id="summaryText">Upload an audio file and click View Result. The meeting summary will appear here once NLP is integrated.</p>
+            </div>
+            <small class="note">Frontend prototype — no speech recognition or NLP is performed.</small>
+            <div id="react-status" class="react-status" role="status">Summary status: Waiting for audio</div>
+        </section>
+        <footer>Meeting Visualization System · Audio stays on your device.</footer>
+    </main>
+</body>
+</html>
