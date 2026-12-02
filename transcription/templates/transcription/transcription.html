@@ -1,0 +1,134 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Meeting Transcription</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6fb;
+            margin: 0;
+            padding: 30px;
+            color: #1e293b;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            color: #1e40af;
+        }
+
+        .status {
+            background: #dbeafe;
+            padding: 10px;
+            border-radius: 6px;
+            margin: 15px 0;
+        }
+
+        .transcript {
+            background: #f8fafc;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            line-height: 1.8;
+            white-space: pre-wrap;
+            min-height: 150px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        a {
+            display: inline-block;
+            margin-top: 20px;
+            color: #2563eb;
+            text-decoration: none;
+        }
+
+        .message {
+            padding: 12px;
+            background: #dcfce7;
+            color: #166534;
+            margin-bottom: 15px;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Meeting Transcription</h1>
+
+    <h3>{{ meeting.title }}</h3>
+
+    <div class="status">
+        Status: <strong>{{ meeting.status }}</strong>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="message">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <h2>Transcribed Text</h2>
+
+    {% if meeting.transcription %}
+
+        <div class="transcript">
+            {{ meeting.transcription }}
+        </div>
+
+    {% else %}
+
+        <div class="transcript">
+            No transcription generated yet.
+        </div>
+
+        <form method="POST">
+            {% csrf_token %}
+
+            <button type="submit">
+                Generate Transcription
+            </button>
+
+        </form>
+
+    {% endif %}
+
+    <br>
+
+    <a href="{% url 'home' %}">
+        ← Back to Dashboard
+    </a>
+
+</div>
+
+</body>
+</html>

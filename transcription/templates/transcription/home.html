@@ -1,0 +1,481 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Meeting Intelligence</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f4f6fb;
+            color: #1e293b;
+        }
+
+        /* Navbar */
+
+        .navbar {
+            background: #111827;
+            color: white;
+            padding: 20px 7%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .navbar h2 {
+            font-size: 23px;
+        }
+
+        .navbar span {
+            color: #60a5fa;
+        }
+
+        .navbar p {
+            font-size: 13px;
+            color: #cbd5e1;
+        }
+
+        /* Main Container */
+
+        .container {
+            width: 86%;
+            max-width: 1200px;
+            margin: 35px auto;
+        }
+
+        .welcome {
+            margin-bottom: 25px;
+        }
+
+        .welcome h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .welcome p {
+            color: #64748b;
+        }
+
+        /* Dashboard Cards */
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.04);
+        }
+
+        .stat-card h3 {
+            font-size: 14px;
+            color: #64748b;
+            margin-bottom: 12px;
+        }
+
+        .stat-card h2 {
+            font-size: 28px;
+            color: #2563eb;
+        }
+
+        /* Upload Section */
+
+        .upload-section {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.04);
+        }
+
+        .section-title {
+            font-size: 20px;
+            margin-bottom: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        input[type="text"],
+        input[type="file"] {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            font-size: 14px;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #2563eb;
+        }
+
+        .upload-btn {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 7px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .upload-btn:hover {
+            background: #1d4ed8;
+        }
+
+        /* Messages */
+
+        .message {
+            padding: 12px 15px;
+            border-radius: 7px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .success {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        /* Meeting History */
+
+        .history-section {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.04);
+        }
+
+        .meeting-card {
+            border: 1px solid #e2e8f0;
+            padding: 18px;
+            border-radius: 9px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .meeting-info h3 {
+            font-size: 17px;
+            margin-bottom: 8px;
+        }
+
+        .meeting-info p {
+            color: #64748b;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        audio {
+            width: 260px;
+            max-width: 100%;
+            height: 35px;
+        }
+
+        /* Status */
+
+        .status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            background: #dbeafe;
+            color: #1d4ed8;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        /* Action Buttons */
+
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .actions a {
+            text-decoration: none;
+            text-align: center;
+            padding: 9px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .view-btn {
+            background: #e0e7ff;
+            color: #3730a3;
+        }
+
+        .delete-btn {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 35px;
+            color: #94a3b8;
+        }
+
+        /* Footer */
+
+        footer {
+            text-align: center;
+            padding: 25px;
+            color: #94a3b8;
+            font-size: 13px;
+        }
+
+        /* Responsive */
+
+        @media(max-width: 768px) {
+
+            .container {
+                width: 92%;
+            }
+
+            .stats {
+                grid-template-columns: 1fr;
+            }
+
+            .meeting-card {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .actions {
+                flex-direction: row;
+                width: 100%;
+            }
+
+            .actions a {
+                flex: 1;
+            }
+
+            .navbar {
+                padding: 18px 5%;
+            }
+        }
+
+    </style>
+</head>
+
+<body>
+
+    <!-- Navbar -->
+
+    <nav class="navbar">
+        <div>
+            <h2>Meeting<span>Int</span></h2>
+            <p>AI Powered Meeting Analysis System</p>
+        </div>
+    </nav>
+
+
+    <div class="container">
+
+        <!-- Welcome -->
+
+        <div class="welcome">
+            <h1>Meeting Dashboard</h1>
+            <p>Upload, manage and analyze your meeting recordings.</p>
+        </div>
+
+
+        <!-- Django Messages -->
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message {% if message.tags == 'success' %}success{% else %}error{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+
+        <!-- Statistics -->
+
+        <div class="stats">
+
+            <div class="stat-card">
+                <h3>Total Meetings</h3>
+                <h2>{{ meetings.count }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <h3>Uploaded Meetings</h3>
+                <h2>
+                    {{ meetings|length }}
+                </h2>
+            </div>
+
+            <div class="stat-card">
+                <h3>Completed Transcriptions</h3>
+                <h2>
+                    {{ completed_count }}
+                </h2>
+            </div>
+
+        </div>
+
+
+        <!-- Upload Section -->
+
+        <div class="upload-section">
+
+            <h2 class="section-title">Upload Meeting Audio</h2>
+
+            <form action="{% url 'upload_audio' %}"
+                  method="POST"
+                  enctype="multipart/form-data">
+
+                {% csrf_token %}
+
+                <div class="form-group">
+
+                    <label>Meeting Title</label>
+
+                    <input
+                        type="text"
+                        name="title"
+                        placeholder="Enter meeting title"
+                        required
+                    >
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label>Select Audio File</label>
+
+                    <input
+                        type="file"
+                        name="audio_file"
+                        accept="audio/*"
+                        required
+                    >
+
+                </div>
+
+
+                <button type="submit" class="upload-btn">
+                    + Upload Meeting
+                </button>
+
+            </form>
+
+        </div>
+
+
+        <!-- Meeting History -->
+
+        <div class="history-section">
+
+            <h2 class="section-title">Meeting History</h2>
+
+            {% if meetings %}
+
+                {% for meeting in meetings %}
+
+                    <div class="meeting-card">
+
+                        <div class="meeting-info">
+
+                            <h3>{{ meeting.title }}</h3>
+
+                            <p>
+                                Uploaded:
+                                {{ meeting.uploaded_at|date:"d M Y, h:i A" }}
+                            </p>
+
+                            <p>
+                                Status:
+                                <span class="status">
+                                    {{ meeting.status }}
+                                </span>
+                            </p>
+
+                            {% if meeting.audio_file %}
+                                <audio controls>
+                                    <source src="{{ meeting.audio_file.url }}">
+                                    Your browser does not support audio playback.
+                                </audio>
+                            {% endif %}
+
+                        </div>
+
+
+                        <div class="actions">
+
+                            <a href="{% url 'view_transcription' meeting.id %}"
+                               class="view-btn">
+                                View Transcription
+                            </a>
+
+                            <a href="{% url 'delete_meeting' meeting.id %}"
+                               class="delete-btn"
+                               onclick="return confirm('Are you sure you want to delete this meeting?');">
+                                Delete
+                            </a>
+
+                        </div>
+
+                    </div>
+
+                {% endfor %}
+
+            {% else %}
+
+                <div class="empty">
+                    <h3>No Meetings Uploaded Yet</h3>
+                    <p>Upload your first meeting recording to get started.</p>
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+
+    <!-- Footer -->
+
+    <footer>
+        Meeting Intelligence System | AI Powered Meeting Analysis
+    </footer>
+
+
+</body>
+</html>
