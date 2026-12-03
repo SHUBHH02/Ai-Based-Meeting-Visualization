@@ -1,6 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,6 +9,7 @@
     <title>Meeting Transcription</title>
 
     <style>
+
         body {
             font-family: Arial, sans-serif;
             background: #f4f6fb;
@@ -60,6 +62,19 @@
             background: #1d4ed8;
         }
 
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .regenerate {
+            background: #d97706;
+        }
+
+        .regenerate:hover {
+            background: #b45309;
+        }
+
         a {
             display: inline-block;
             margin-top: 20px;
@@ -74,7 +89,26 @@
             margin-bottom: 15px;
             border-radius: 6px;
         }
+
+        #stream-message {
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        .error-message {
+            color: #dc2626;
+        }
+
+        .success-message {
+            color: #15803d;
+        }
+
+        .processing-message {
+            color: #2563eb;
+        }
+
     </style>
+
 </head>
 
 <body>
@@ -86,41 +120,60 @@
     <h3>{{ meeting.title }}</h3>
 
     <div class="status">
-        Status: <strong>{{ meeting.status }}</strong>
+        Status:
+        <strong id="meeting-status">{{ meeting.status }}</strong>
     </div>
 
+
+    <!-- Django Messages -->
+
     {% if messages %}
+
         {% for message in messages %}
+
             <div class="message">
                 {{ message }}
             </div>
+
         {% endfor %}
+
     {% endif %}
+
+
+    <!-- Transcription Output -->
 
     <h2>Transcribed Text</h2>
 
-    {% if meeting.transcription %}
+    <div class="transcript" id="transcription-output">{% if meeting.transcription %}{{ meeting.transcription }}{% else %}No transcription generated yet.{% endif %}</div>
 
-        <div class="transcript">
-            {{ meeting.transcription }}
-        </div>
 
-    {% else %}
+    <!-- Streaming Status Message -->
 
-        <div class="transcript">
-            No transcription generated yet.
-        </div>
+    <div id="stream-message"></div>
 
-        <form method="POST">
-            {% csrf_token %}
 
-            <button type="submit">
-                Generate Transcription
+    <!-- Generate / Regenerate Form -->
+
+    <form method="POST" id="transcription-form">
+
+        {% csrf_token %}
+
+        {% if meeting.transcription %}
+
+            <button type="submit" class="regenerate" id="submit-button">
+                ↻ Regenerate Transcript
             </button>
 
-        </form>
+        {% else %}
 
-    {% endif %}
+            <button type="submit" id="submit-button">
+                Generate Transcript
+            </button>
+
+        {% endif %}
+
+    </form>
+
 
     <br>
 
@@ -129,6 +182,210 @@
     </a>
 
 </div>
+
+
+<!-- JavaScript for Progressive Transcription -->
+
+<script>
+
+    const form = document.getElementById("transcription-form");
+
+    const output = document.getElementById("transcription-output");
+
+    const statusText = document.getElementById("meeting-status");
+
+    const streamMessage = document.getElementById("stream-message");
+
+    const submitButton = document.getElementById("submit-button");
+
+
+    form.addEventListener("submit", async function(event) {
+
+        event.preventDefault();
+
+        // Disable button while processing
+        submitButton.disabled = true;
+
+        submitButton.textContent = "Processing...";
+
+        // Clear previous transcription
+        output.textContent = "";
+
+        statusText.textContent = "Processing";
+
+        streamMessage.textContent = "Transcription is being generated...";
+
+        streamMessage.className = "processing-message";
+
+
+        try {
+
+            const formData = new FormData(form);
+
+            const response = await fetch(form.action || window.location.href, {
+
+                method: "POST",
+
+                body: formData,
+
+                headers: {
+                    "X-CSRFToken": formData.get("csrfmiddlewaretoken")
+                },
+
+                credentials: "same-origin"
+
+            });
+
+
+            if (!response.ok) {
+
+                throw new Error("Server error: " + response.status);
+
+            }
+
+
+            if (!response.body) {
+
+                throw new Error("Streaming is not supported by this browser.");
+
+            }
+
+
+            const reader = response.body.getReader();
+
+            const decoder = new TextDecoder();
+
+            let buffer = "";
+
+
+            while (true) {
+
+                const { value, done } = await reader.read();
+
+                if (done) {
+                    break;
+                }
+
+
+                buffer += decoder.decode(value, { stream: true });
+
+                const lines = buffer.split("\n");
+
+                buffer = lines.pop();
+
+
+                for (const line of lines) {
+
+                    if (!line.trim()) {
+                        continue;
+                    }
+
+                    const data = JSON.parse(line);
+
+
+                    // Display words progressively
+                    if (data.type === "word") {
+
+                        output.textContent += data.text;
+
+                        await new Promise(resolve => requestAnimationFrame(resolve));
+
+                    }
+
+
+                    // Transcription completed
+                    else if (data.type === "done") {
+
+                        statusText.textContent = "Completed";
+
+                        streamMessage.textContent = data.message;
+
+                        streamMessage.className = "success-message";
+
+                    }
+
+
+                    // Transcription failed
+                    else if (data.type === "error") {
+
+                        statusText.textContent = "Failed";
+
+                        streamMessage.textContent =
+                            "Transcription failed: " + data.message;
+
+                        streamMessage.className = "error-message";
+
+                    }
+
+                }
+
+            }
+
+
+            // Process any remaining buffered data
+            buffer += decoder.decode();
+
+            if (buffer.trim()) {
+
+                const data = JSON.parse(buffer);
+
+                if (data.type === "done") {
+
+                    statusText.textContent = "Completed";
+
+                    streamMessage.textContent = data.message;
+
+                    streamMessage.className = "success-message";
+
+                }
+
+                else if (data.type === "error") {
+
+                    statusText.textContent = "Failed";
+
+                    streamMessage.textContent =
+                        "Transcription failed: " + data.message;
+
+                    streamMessage.className = "error-message";
+
+                }
+
+            }
+
+
+        }
+
+        catch (error) {
+
+            statusText.textContent = "Failed";
+
+            streamMessage.textContent =
+                "Error: " + error.message;
+
+            streamMessage.className = "error-message";
+
+        }
+
+
+        finally {
+
+            submitButton.disabled = false;
+
+            {% if meeting.transcription %}
+
+                submitButton.textContent = "↻ Regenerate Transcript";
+
+            {% else %}
+
+                submitButton.textContent = "Generate Transcript";
+
+            {% endif %}
+
+        }
+
+    });
+
+</script>
 
 </body>
 </html>

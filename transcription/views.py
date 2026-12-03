@@ -1,4 +1,4 @@
-from django.shortcuts import render, redirect
+import json
 
 #user updation
 from django.db import models
@@ -7,7 +7,8 @@ from .models import MeetingAudio
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
-from .transcription import transcribe_audio
+from django.http import StreamingHttpResponse
+from .transcription import transcribe_audio_stream
 
 
 # Display Home Page and Meeting History
@@ -100,41 +101,79 @@ def update_status(request, id):
 
 
 # Display Transcription
+
 def view_transcription(request, id):
 
     meeting = get_object_or_404(MeetingAudio, id=id)
 
     if request.method == "POST":
 
-        try:
-            meeting.status = "Processing"
-            meeting.save()
+        is_regeneration = bool(meeting.transcription)
 
-            audio_path = meeting.audio_file.path
+        meeting.status = "Processing"
+        meeting.save()
 
-            # Generate transcription
-            result = transcribe_audio(audio_path)
+        audio_path = meeting.audio_file.path
 
-            # Save transcription in database
-            meeting.transcription = result
-            meeting.status = "Completed"
-            meeting.save()
+        def generate():
 
-            messages.success(request, "Transcription generated successfully!")
+            transcript_segments = []
 
-        except Exception as e:
+            try:
 
-            meeting.status = "Failed"
-            meeting.save()
+                for event in transcribe_audio_stream(audio_path):
 
-            messages.error(request, f"Transcription failed: {str(e)}")
+                    # Collect complete segments for database
+                    if event["type"] == "segment":
+                        transcript_segments.append(event["text"])
 
-            print("Transcription Error:", e)
+                    # Send event to browser
+                    yield json.dumps(event, ensure_ascii=False) + "\n"
 
-        return redirect('view_transcription', id=meeting.id)
+                # Save final transcript
+                result = " ".join(transcript_segments).strip()
+
+                meeting.transcription = result
+                meeting.status = "Completed"
+                meeting.save()
+
+                message = (
+                    "Transcription regenerated successfully!"
+                    if is_regeneration
+                    else "Transcription generated successfully!"
+                )
+
+                yield json.dumps({
+                    "type": "done",
+                    "message": message
+                }, ensure_ascii=False) + "\n"
+
+            except Exception as e:
+
+                meeting.status = "Failed"
+                meeting.save()
+
+                yield json.dumps({
+                    "type": "error",
+                    "message": str(e)
+                }, ensure_ascii=False) + "\n"
+
+        response = StreamingHttpResponse(
+            generate(),
+            content_type="application/x-ndjson"
+        )
+
+        response["Cache-Control"] = "no-cache"
+        response["X-Accel-Buffering"] = "no"
+
+        return response
 
     context = {
-        'meeting': meeting
+        "meeting": meeting
     }
 
-    return render(request, 'transcription/transcription.html', context)
+    return render(
+        request,
+        "transcription/transcription.html",
+        context
+    )
