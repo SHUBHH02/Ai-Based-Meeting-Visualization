@@ -1,0 +1,4 @@
+# Optional minimal environment for this Django project.
+# Prefer your existing working virtual environment if already installed.
+Django>=5.2,<7
+faster-whisper==1.2.1

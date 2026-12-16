@@ -1,0 +1,37 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meeting Intelligence</title><link rel="stylesheet" href="{% static 'transcription/style.css' %}?v=streaming-1"></head>
+<body><nav class="navbar"><h2>Meeting<span>Int</span></h2><p>AI Powered Meeting Analysis System</p></nav>
+<main class="container"><div class="welcome"><h1>Meeting Dashboard</h1><p>Capture, manage and analyze your meeting conversations.</p></div>
+{% for message in messages %}<div class="message">{{ message }}</div>{% endfor %}
+<div class="stats" id="meeting-stats"><div class="stat-card"><h3>Total Meetings</h3><h2>{{ meetings.count }}</h2></div><div class="stat-card"><h3>Live Meetings</h3><h2>{{ live_count }}</h2></div><div class="stat-card"><h3>Completed Transcriptions</h3><h2>{{ completed_count }}</h2></div></div>
+<section class="panel" id="live-panel" data-prepare-url="{% url 'live_prepare' %}" data-start-url="{% url 'live_start' %}" data-worklet-url="{% static 'transcription/capture-worklet.js' %}">
+<h2>Live Meeting Audio</h2><form id="capture-form">{% csrf_token %}
+<div class="form-group"><label for="title">Meeting Title</label><input type="text" id="title" placeholder="Enter meeting title" maxlength="200" required></div>
+<div class="form-group"><label for="device">Audio Input Device</label><select id="device" disabled><option value="">Connect to detect microphones</option></select><p class="muted small">Plug in a wired headset or pair a Bluetooth headset in Windows first.</p></div>
+<div class="form-group"><label for="language">Speech Language</label><select id="language"><option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option><option value="">Auto detect</option></select></div>
+<label class="inline-label"><input type="checkbox" id="streaming-mode" checked> Instant live captions (browser speech recognition)</label>
+<p class="muted small">Shows words as you speak. Requires a recent Chrome/Edge with audio-track recognition and may send microphone audio to the browser provider's speech service. Uncheck to use local Whisper. For automatic language detection or shared meeting audio, local Whisper is used instead.</p>
+<label class="inline-label"><input type="checkbox" id="share-audio"> Also capture meeting tab / system audio (optional)</label>
+<p class="muted small">For remote participants, share their meeting tab and enable audio in the browser's share dialog. System audio availability depends on the browser and OS.</p>
+<div class="controls"><button type="button" id="connect">Connect Earphone</button><button type="submit" id="start" disabled>Start Listening</button><button type="button" class="stop" id="stop" disabled>Stop &amp; Save</button><span class="status" id="capture-state" role="status">Disconnected</span></div>
+<p id="capture-message" class="muted small" role="status">Allow microphone permission to connect your device. Inform participants before recording.</p>
+<div class="wavebox"><p>Live audio waveform</p><canvas id="wave" width="1000" height="92" aria-label="Live audio waveform"></canvas></div>
+<div id="live-text-panel" hidden><h3>Live Audio Transcription</h3><div class="transcript live-text" id="live-text" role="log" aria-live="polite" aria-relevant="additions text"></div></div>
+<p class="muted small">Speak into your microphone to see transcription directly below the waveform. Stop &amp; Save clears the live text and saves it in Meeting History.</p>
+</form></section>
+<section class="panel" id="upload-panel">
+<h2>Upload Audio File</h2>
+<p class="muted small">Use an existing recording instead of live earphone capture. The generated text will appear on the same View Transcription page.</p>
+<form method="post" action="{% url 'upload_audio' %}" enctype="multipart/form-data" id="upload-form">
+{% csrf_token %}
+<fieldset id="upload-fields" class="upload-fields">
+<div class="form-group"><label for="upload-title">Meeting Title</label><input type="text" name="title" id="upload-title" placeholder="Enter meeting title" maxlength="200" required></div>
+<div class="form-group"><label for="audio-file">Choose Audio File</label><input type="file" name="audio_file" id="audio-file" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.webm,.wma,.aiff,.aif" required><p class="muted small">MP3, WAV, M4A, AAC, FLAC, OGG, OPUS, WEBM, WMA, AIFF · Maximum 100 MB</p></div>
+<button type="submit">Upload Meeting Audio</button>
+</fieldset>
+<p id="upload-lock-note" class="muted small" hidden>Stop and save the live meeting before uploading an audio file.</p>
+</form></section>
+<section class="panel" id="meeting-history"><h2>Meeting History</h2>{% for meeting in meetings %}
+<div class="meeting-card"><div class="meeting-info"><h3>{{ meeting.title }}</h3><p>Created: {{ meeting.uploaded_at|date:"d M Y, h:i A" }}</p><p>Status: <span class="status">{{ meeting.status }}</span></p>{% if meeting.audio_file %}<audio controls preload="none" src="{{ meeting.audio_file.url }}"></audio>{% endif %}</div>
+<div class="actions"><a class="btn view-btn" href="{% url 'view_transcription' meeting.id %}">View Transcription</a><form method="post" action="{% url 'delete_meeting' meeting.id %}" onsubmit="return confirm('Delete this meeting?')">{% csrf_token %}<button class="delete-btn" {% if meeting.status == 'Listening' %}disabled{% endif %}>Delete</button></form></div></div>
+{% empty %}<p class="muted">No meetings yet. Connect an earphone or upload an audio file to get started.</p>{% endfor %}</section></main><footer>Meeting Intelligence System | AI Powered Meeting Analysis</footer><script src="{% static 'transcription/streaming-captions.js' %}?v=1" defer></script><script src="{% static 'transcription/live.js' %}?v=streaming-1" defer></script></body></html>
