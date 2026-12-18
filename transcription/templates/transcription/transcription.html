@@ -124,6 +124,18 @@
         <strong id="meeting-status">{{ meeting.status }}</strong>
     </div>
 
+    <div class="status">
+        Detected language:
+        <strong id="meeting-language">
+            {% if meeting.detected_language %}
+                {{ meeting.detected_language }}
+            {% else %}
+                Pending
+            {% endif %}
+        </strong>
+        <span id="meeting-language-confidence"></span>
+    </div>
+
 
     <!-- Django Messages -->
 
@@ -154,9 +166,23 @@
 
     <!-- Generate / Regenerate Form -->
 
-    <form method="POST" id="transcription-form">
+    <form
+        method="POST"
+        id="transcription-form"
+        data-status-url="{% url 'transcription_status' meeting.id %}"
+    >
 
         {% csrf_token %}
+
+        <label for="language">Transcription language</label>
+
+        <select name="language" id="language">
+            {% for code, option in language_options %}
+                <option value="{{ code }}">
+                    {{ option.label }}
+                </option>
+            {% endfor %}
+        </select>
 
         {% if meeting.transcription %}
 
@@ -184,9 +210,9 @@
 </div>
 
 
-<!-- JavaScript for Progressive Transcription -->
+<!-- Legacy HTTP-streaming script retained for reference
 
-<script>
+<script type="text/plain" id="legacy-transcription-script">
 
     const form = document.getElementById("transcription-form");
 
@@ -198,6 +224,15 @@
 
     const submitButton = document.getElementById("submit-button");
 
+    const languageText = document.getElementById("meeting-language");
+
+    const languageConfidence = document.getElementById(
+        "meeting-language-confidence"
+    );
+
+    let requestCompleted = false;
+    let requestFailed = false;
+
 
     form.addEventListener("submit", async function(event) {
 
@@ -205,6 +240,10 @@
 
         // Disable button while processing
         submitButton.disabled = true;
+
+        const previousTranscription = output.textContent;
+        requestCompleted = false;
+        requestFailed = false;
 
         submitButton.textContent = "Processing...";
 
@@ -283,6 +322,19 @@
                     const data = JSON.parse(line);
 
 
+                    // Display detected language metadata
+                    if (data.type === "info") {
+
+                        languageText.textContent = data.language;
+
+                        languageConfidence.textContent = data.language_probability
+                            ? " (confidence: " +
+                              Math.round(data.language_probability * 100) +
+                              "%)"
+                            : "";
+                    }
+
+
                     // Display words progressively
                     if (data.type === "word") {
 
@@ -296,6 +348,8 @@
                     // Transcription completed
                     else if (data.type === "done") {
 
+                        requestCompleted = true;
+
                         statusText.textContent = "Completed";
 
                         streamMessage.textContent = data.message;
@@ -307,6 +361,9 @@
 
                     // Transcription failed
                     else if (data.type === "error") {
+
+                        requestFailed = true;
+                        output.textContent = previousTranscription;
 
                         statusText.textContent = "Failed";
 
@@ -331,6 +388,8 @@
 
                 if (data.type === "done") {
 
+                    requestCompleted = true;
+
                     statusText.textContent = "Completed";
 
                     streamMessage.textContent = data.message;
@@ -340,6 +399,9 @@
                 }
 
                 else if (data.type === "error") {
+
+                    requestFailed = true;
+                    output.textContent = previousTranscription;
 
                     statusText.textContent = "Failed";
 
@@ -352,10 +414,17 @@
 
             }
 
+            if (!requestCompleted && !requestFailed) {
+                throw new Error("The transcription stream ended before completion.");
+            }
+
 
         }
 
         catch (error) {
+
+            requestFailed = true;
+            output.textContent = previousTranscription;
 
             statusText.textContent = "Failed";
 
@@ -368,6 +437,10 @@
 
 
         finally {
+
+            if (!requestCompleted) {
+                output.textContent = previousTranscription;
+            }
 
             submitButton.disabled = false;
 
@@ -383,6 +456,116 @@
 
         }
 
+    });
+
+</script> -->
+
+<script>
+
+    const form = document.getElementById("transcription-form");
+    const output = document.getElementById("transcription-output");
+    const statusText = document.getElementById("meeting-status");
+    const streamMessage = document.getElementById("stream-message");
+    const submitButton = document.getElementById("submit-button");
+    const defaultButtonText = submitButton.textContent;
+    const languageText = document.getElementById("meeting-language");
+    const languageConfidence = document.getElementById(
+        "meeting-language-confidence"
+    );
+    const statusUrl = form.dataset.statusUrl;
+
+    const languageNames = {
+        en: "English",
+        hi: "Hindi",
+        mr: "Marathi"
+    };
+
+    function sleep(milliseconds) {
+        return new Promise(resolve => setTimeout(resolve, milliseconds));
+    }
+
+    function showLanguage(data) {
+        languageText.textContent =
+            languageNames[data.detected_language] || data.detected_language || "Pending";
+
+        languageConfidence.textContent = data.language_probability !== null
+            ? " (confidence: " +
+              Math.round(data.language_probability * 100) +
+              "%)"
+            : "";
+    }
+
+    async function waitForTranscription(previousTranscription) {
+        while (true) {
+            const response = await fetch(statusUrl, {
+                credentials: "same-origin",
+                cache: "no-store"
+            });
+
+            if (!response.ok) {
+                throw new Error("Status request failed: " + response.status);
+            }
+
+            const data = await response.json();
+            statusText.textContent = data.status;
+            showLanguage(data);
+
+            if (data.status === "Completed") {
+                output.textContent = data.transcription || "No transcription generated.";
+                streamMessage.textContent = "Transcription completed successfully.";
+                streamMessage.className = "success-message";
+                return;
+            }
+
+            if (data.status === "Failed") {
+                output.textContent = previousTranscription;
+                throw new Error(data.error || "Transcription failed.");
+            }
+
+            await sleep(5000);
+        }
+    }
+
+    form.addEventListener("submit", async function(event) {
+        event.preventDefault();
+
+        const previousTranscription = output.textContent;
+        submitButton.disabled = true;
+        submitButton.textContent = "Queued...";
+        output.textContent = "";
+        statusText.textContent = "Queued";
+        streamMessage.textContent = "Transcription has been queued.";
+        streamMessage.className = "processing-message";
+
+        try {
+            const formData = new FormData(form);
+            const response = await fetch(form.action || window.location.href, {
+                method: "POST",
+                body: formData,
+                headers: {
+                    "X-CSRFToken": formData.get("csrfmiddlewaretoken")
+                },
+                credentials: "same-origin"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Unable to queue transcription.");
+            }
+
+            await waitForTranscription(previousTranscription);
+        }
+        catch (error) {
+            output.textContent = previousTranscription;
+            statusText.textContent = "Failed";
+            streamMessage.textContent = "Error: " + error.message;
+            streamMessage.className = "error-message";
+        }
+        finally {
+            submitButton.disabled = false;
+            submitButton.textContent = defaultButtonText;
+        }
     });
 
 </script>

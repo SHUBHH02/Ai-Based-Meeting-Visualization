@@ -17,9 +17,35 @@ class MeetingAudio(models.Model):
         null=True
     )
 
+    transcript_segments = models.JSONField(
+        blank=True,
+        default=list
+    )
+
     status = models.CharField(
         max_length=50,
         default='Uploaded'
+    )
+
+    processing_started_at = models.DateTimeField(
+        blank=True,
+        null=True
+    )
+
+    transcription_error = models.TextField(
+        blank=True,
+        default=''
+    )
+
+    detected_language = models.CharField(
+        max_length=20,
+        blank=True,
+        default=''
+    )
+
+    language_probability = models.FloatField(
+        blank=True,
+        null=True
     )
 
     def __str__(self):

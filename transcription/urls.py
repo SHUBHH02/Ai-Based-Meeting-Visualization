@@ -14,4 +14,10 @@ urlpatterns = [
 
     path('transcription/<int:id>/', views.view_transcription, name='view_transcription'),
 
+    path(
+        'transcription-status/<int:id>/',
+        views.transcription_status,
+        name='transcription_status'
+    ),
+
 ]

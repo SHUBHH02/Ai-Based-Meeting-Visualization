@@ -1,5 +1,3 @@
-import json
-
 #user updation
 from django.db import models
 from .models import MeetingAudio
@@ -7,8 +5,9 @@ from .models import MeetingAudio
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
-from django.http import StreamingHttpResponse
-from .transcription import transcribe_audio_stream
+from django.http import JsonResponse
+from .tasks import transcribe_meeting
+from .transcription import LANGUAGE_OPTIONS
 
 
 # Display Home Page and Meeting History
@@ -108,68 +107,41 @@ def view_transcription(request, id):
 
     if request.method == "POST":
 
-        is_regeneration = bool(meeting.transcription)
+        selected_language = request.POST.get("language", "auto")
 
-        meeting.status = "Processing"
-        meeting.save()
+        if selected_language not in LANGUAGE_OPTIONS:
+            selected_language = "auto"
 
-        audio_path = meeting.audio_file.path
+        if meeting.status in {"Queued", "Processing"}:
+            return JsonResponse({
+                "status": meeting.status,
+                "message": "This meeting is already being processed."
+            }, status=409)
 
-        def generate():
+        meeting.status = "Queued"
+        meeting.processing_started_at = None
+        meeting.transcription_error = ""
+        meeting.detected_language = ""
+        meeting.language_probability = None
+        meeting.save(update_fields=[
+            "status",
+            "processing_started_at",
+            "transcription_error",
+            "detected_language",
+            "language_probability"
+        ])
 
-            transcript_segments = []
+        task = transcribe_meeting.delay(meeting.id, selected_language)
 
-            try:
-
-                for event in transcribe_audio_stream(audio_path):
-
-                    # Collect complete segments for database
-                    if event["type"] == "segment":
-                        transcript_segments.append(event["text"])
-
-                    # Send event to browser
-                    yield json.dumps(event, ensure_ascii=False) + "\n"
-
-                # Save final transcript
-                result = " ".join(transcript_segments).strip()
-
-                meeting.transcription = result
-                meeting.status = "Completed"
-                meeting.save()
-
-                message = (
-                    "Transcription regenerated successfully!"
-                    if is_regeneration
-                    else "Transcription generated successfully!"
-                )
-
-                yield json.dumps({
-                    "type": "done",
-                    "message": message
-                }, ensure_ascii=False) + "\n"
-
-            except Exception as e:
-
-                meeting.status = "Failed"
-                meeting.save()
-
-                yield json.dumps({
-                    "type": "error",
-                    "message": str(e)
-                }, ensure_ascii=False) + "\n"
-
-        response = StreamingHttpResponse(
-            generate(),
-            content_type="application/x-ndjson"
-        )
-
-        response["Cache-Control"] = "no-cache"
-        response["X-Accel-Buffering"] = "no"
-
-        return response
+        return JsonResponse({
+            "status": "Queued",
+            "meeting_id": meeting.id,
+            "task_id": task.id
+        })
 
     context = {
-        "meeting": meeting
+        "meeting": meeting,
+        "language_options": LANGUAGE_OPTIONS.items()
     }
 
     return render(
@@ -177,3 +149,17 @@ def view_transcription(request, id):
         "transcription/transcription.html",
         context
     )
+
+
+def transcription_status(request, id):
+    """Return the current background transcription state for the browser."""
+    meeting = get_object_or_404(MeetingAudio, id=id)
+
+    return JsonResponse({
+        "status": meeting.status,
+        "transcription": meeting.transcription or "",
+        "transcript_segments": meeting.transcript_segments,
+        "detected_language": meeting.detected_language,
+        "language_probability": meeting.language_probability,
+        "error": meeting.transcription_error
+    })
