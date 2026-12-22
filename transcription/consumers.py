@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import shutil
 from pathlib import Path
 from uuid import uuid4
 
@@ -9,7 +10,7 @@ from channels.db import database_sync_to_async
 from django.conf import settings
 
 from .models import MeetingAudio
-from .tasks import transcribe_meeting
+from .tasks import transcribe_live_snapshot, transcribe_meeting
 
 
 class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
@@ -18,10 +19,18 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
         self.chunk_count = 0
         self.total_bytes = 0
+        self.group_name = (
+            f"live_meeting_"
+            f"{self.scope['url_route']['kwargs']['meeting_id']}"
+        )
         self.session_path = None
         self.recording_started = False
         self.selected_language = 'auto'
         self.stop_processed = False
+        await self.channel_layer.group_add(
+            self.group_name,
+            self.channel_name
+        )
         await self.accept()
         await self.send_json({
             'type': 'connection',
@@ -45,6 +54,21 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
             )
             self.chunk_count += 1
             self.total_bytes += len(bytes_data)
+
+            snapshot_path = self._snapshot_path(self.chunk_count)
+            await asyncio.to_thread(
+                self._create_snapshot,
+                self.session_path,
+                snapshot_path
+            )
+            await asyncio.to_thread(
+                transcribe_live_snapshot.delay,
+                self.scope['url_route']['kwargs']['meeting_id'],
+                snapshot_path,
+                self.chunk_count,
+                self.selected_language
+            )
+
             await self.send_json({
                 'type': 'chunk_ack',
                 'chunk_number': self.chunk_count,
@@ -139,6 +163,10 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
         })
 
     async def disconnect(self, close_code):
+        await self.channel_layer.group_discard(
+            self.group_name,
+            self.channel_name
+        )
         if self.recording_started and not self.stop_processed:
             await self._mark_recording_aborted()
             self.recording_started = False
@@ -152,6 +180,36 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
     def _append_audio_chunk(file_path, chunk):
         with open(file_path, 'ab') as audio_file:
             audio_file.write(chunk)
+
+    def _snapshot_path(self, chunk_number):
+        snapshot_directory = Path(settings.MEDIA_ROOT) / 'live_snapshots'
+        extension = Path(self.session_path).suffix
+        return str(
+            snapshot_directory / (
+                f"meeting_{self.scope['url_route']['kwargs']['meeting_id']}"
+                f"_{chunk_number}_{uuid4().hex}{extension}"
+            )
+        )
+
+    @staticmethod
+    def _create_snapshot(source_path, snapshot_path):
+        os.makedirs(os.path.dirname(snapshot_path), exist_ok=True)
+        shutil.copyfile(source_path, snapshot_path)
+
+    async def live_partial_transcript(self, event):
+        await self.send_json({
+            'type': 'partial_transcript',
+            'text': event['text'],
+            'segments': event['segments'],
+            'chunk_number': event['chunk_number']
+        })
+
+    async def live_partial_error(self, event):
+        await self.send_json({
+            'type': 'partial_transcript_error',
+            'message': event['message'],
+            'chunk_number': event['chunk_number']
+        })
 
     @database_sync_to_async
     def _can_start_recording(self):

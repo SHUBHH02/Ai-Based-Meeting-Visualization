@@ -22,6 +22,15 @@ class MeetingAudio(models.Model):
         default=list
     )
 
+    live_transcript_segments = models.JSONField(
+        blank=True,
+        default=list
+    )
+
+    live_last_segment_end = models.FloatField(
+        default=0.0
+    )
+
     status = models.CharField(
         max_length=50,
         default='Uploaded'

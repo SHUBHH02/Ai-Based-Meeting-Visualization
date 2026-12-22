@@ -129,6 +129,10 @@
                             {% endfor %}
                         </select>
                     </div>
+                    <canvas id="microphone-waveform" class="microphone-waveform" width="460" height="90"></canvas>
+                    <div id="partial-transcript" class="partial-transcript">
+                        Partial transcription will appear here while recording.
+                    </div>
                     <button type="submit" class="upload-btn" id="start-microphone-button">
                         Start Microphone
                     </button>
@@ -155,7 +159,10 @@
 
                 {% for meeting in meetings %}
 
-                    <div class="meeting-card">
+                    <div
+                        class="meeting-card"
+                        data-status-url="{% url 'transcription_status' meeting.id %}"
+                    >
 
                         <div class="meeting-info">
 
@@ -168,7 +175,7 @@
 
                             <p>
                                 Status:
-                                <span class="status">
+                                <span class="status" data-meeting-status>
                                     {{ meeting.status }}
                                 </span>
                             </p>
