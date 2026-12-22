@@ -1,5 +1,6 @@
 #user updation
 from django.db import models
+from django.core.paginator import Paginator
 from .models import MeetingAudio
 
 
@@ -14,14 +15,21 @@ from .transcription import LANGUAGE_OPTIONS
 def home(request):
 
     meetings = MeetingAudio.objects.all().order_by('-uploaded_at')
+    page_obj = Paginator(
+        meetings,
+        10
+    ).get_page(request.GET.get('page', 1))
 
     completed_count = MeetingAudio.objects.filter(
         status='Completed'
     ).count()
 
     context = {
-        'meetings': meetings,
-        'completed_count': completed_count
+        'meetings': page_obj.object_list,
+        'page_obj': page_obj,
+        'total_meetings': MeetingAudio.objects.count(),
+        'completed_count': completed_count,
+        'language_options': LANGUAGE_OPTIONS.items()
     }
 
     return render(request, 'transcription/home.html', context)
@@ -34,16 +42,26 @@ def upload_audio(request):
 
         title = request.POST.get('title')
         audio_file = request.FILES.get('audio_file')
+        selected_language = request.POST.get('language', 'auto')
+
+        if selected_language not in LANGUAGE_OPTIONS:
+            selected_language = 'auto'
 
         if title and audio_file:
 
             meeting = MeetingAudio.objects.create(
                 title=title,
                 audio_file=audio_file,
-                status='Uploaded'
+                status='Queued',
+                transcription_error=''
             )
 
-            messages.success(request, 'Meeting audio uploaded successfully!')
+            task = transcribe_meeting.delay(meeting.id, selected_language)
+
+            messages.success(
+                request,
+                'Meeting uploaded and transcription queued successfully.'
+            )
 
             return redirect('home')
 
@@ -51,6 +69,31 @@ def upload_audio(request):
             messages.error(request, 'Please provide both title and audio file.')
 
     return redirect('home')
+
+
+def start_live_meeting(request):
+    """Create a placeholder meeting row for a live microphone session."""
+    if request.method != 'POST':
+        return JsonResponse({
+            'message': 'Only POST requests are supported.'
+        }, status=405)
+
+    title = request.POST.get('title', '').strip()
+
+    if not title:
+        return JsonResponse({
+            'message': 'Please provide a meeting title.'
+        }, status=400)
+
+    meeting = MeetingAudio.objects.create(
+        title=title,
+        status='Recording'
+    )
+
+    return JsonResponse({
+        'meeting_id': meeting.id,
+        'status': meeting.status
+    })
 
 
 # View Meeting Details

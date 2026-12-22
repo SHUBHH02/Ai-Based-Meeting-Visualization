@@ -6,6 +6,12 @@ urlpatterns = [
     
     path('upload/', views.upload_audio, name='upload_audio'),
 
+    path(
+        'live-meeting/start/',
+        views.start_live_meeting,
+        name='start_live_meeting'
+    ),
+
     path('meeting/<int:id>/', views.meeting_detail, name='meeting_detail'),
 
     path('delete/<int:id>/', views.delete_meeting, name='delete_meeting'),

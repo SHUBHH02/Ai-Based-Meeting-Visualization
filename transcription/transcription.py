@@ -112,7 +112,7 @@ def iter_transcription_segments(audio_path, language=None):
             audio_path,
             language=language,
             beam_size=5,
-            vad_filter=True,
+            vad_filter=False,
             word_timestamps=True
         )
 

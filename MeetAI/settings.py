@@ -32,6 +32,7 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    'daphne',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -40,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 #created apps
     'transcription',
+    'channels',
 ]
 
 MIDDLEWARE = [
@@ -70,6 +72,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'MeetAI.wsgi.application'
+ASGI_APPLICATION = 'MeetAI.asgi.application'
 
 
 # Database
@@ -151,3 +154,22 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TIMEZONE = TIME_ZONE
+
+# Django Channels and Redis
+CHANNEL_REDIS_URL = os.environ.get(
+    'CHANNEL_REDIS_URL',
+    'redis://127.0.0.1:6379/1'
+)
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            'hosts': [{
+                'address' : CHANNEL_REDIS_URL,
+                'socket_timeout': None,
+                }],
+            
+        },
+    },
+}
