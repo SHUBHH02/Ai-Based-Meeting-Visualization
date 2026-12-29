@@ -31,6 +31,10 @@ class MeetingAudio(models.Model):
         default=0.0
     )
 
+    live_last_chunk_number = models.IntegerField(
+        default=0
+    )
+
     status = models.CharField(
         max_length=50,
         default='Uploaded'
@@ -46,15 +50,19 @@ class MeetingAudio(models.Model):
         default=''
     )
 
-    detected_language = models.CharField(
-        max_length=20,
+    diarization_status = models.CharField(
+        max_length=30,
+        default='Not started'
+    )
+
+    diarization_error = models.TextField(
         blank=True,
         default=''
     )
 
-    language_probability = models.FloatField(
+    speaker_segments = models.JSONField(
         blank=True,
-        null=True
+        default=list
     )
 
     def __str__(self):

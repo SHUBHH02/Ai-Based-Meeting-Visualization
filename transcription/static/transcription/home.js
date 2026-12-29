@@ -4,7 +4,6 @@ const uploadDialog = document.getElementById("upload-dialog");
         const startMicrophoneButton = document.getElementById("start-microphone-button");
         const stopMicrophoneButton = document.getElementById("stop-microphone-button");
         const microphoneMessage = document.getElementById("microphone-message");
-        const liveLanguage = document.getElementById("live-language");
         const waveformCanvas = document.getElementById("microphone-waveform");
         const partialTranscript = document.getElementById("partial-transcript");
         const liveMeetingStartUrl = liveMeetingForm.dataset.startUrl;
@@ -15,6 +14,7 @@ const uploadDialog = document.getElementById("upload-dialog");
         let analyser = null;
         let waveformAnimation = null;
         let partialText = "";
+        let liveStartInProgress = false;
 
         document.getElementById("open-upload-dialog").addEventListener("click", () => {
             uploadDialog.hidden = false;
@@ -99,12 +99,13 @@ const uploadDialog = document.getElementById("upload-dialog");
         function resetMicrophoneControls() {
             startMicrophoneButton.disabled = false;
             stopMicrophoneButton.disabled = true;
+            liveStartInProgress = false;
             microphoneRecorder = null;
             stopMicrophoneTracks();
             stopWaveform();
         }
 
-        async function startMicrophone(meetingId, selectedLanguage) {
+        async function startMicrophone(meetingId) {
             if (!navigator.mediaDevices || !window.MediaRecorder) {
                 throw new Error("This browser does not support microphone recording.");
             }
@@ -131,8 +132,7 @@ const uploadDialog = document.getElementById("upload-dialog");
             microphoneSocket.onopen = () => {
                 microphoneSocket.send(JSON.stringify({
                     type: "start",
-                    mime_type: microphoneRecorder.mimeType,
-                    language: selectedLanguage
+                    mime_type: microphoneRecorder.mimeType
                 }));
                 microphoneRecorder.start(5000);
                 startMicrophoneButton.disabled = true;
@@ -191,6 +191,11 @@ const uploadDialog = document.getElementById("upload-dialog");
 
         liveMeetingForm.addEventListener("submit", async event => {
             event.preventDefault();
+            if (liveStartInProgress) {
+                return;
+            }
+
+            liveStartInProgress = true;
             startMicrophoneButton.disabled = true;
             microphoneMessage.textContent = "Creating live meeting...";
 
@@ -210,7 +215,7 @@ const uploadDialog = document.getElementById("upload-dialog");
                     throw new Error(data.message || "Could not create live meeting.");
                 }
 
-                await startMicrophone(data.meeting_id, liveLanguage.value);
+                await startMicrophone(data.meeting_id);
             }
             catch (error) {
                 microphoneMessage.textContent = "Error: " + error.message;

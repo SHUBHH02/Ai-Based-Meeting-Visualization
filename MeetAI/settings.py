@@ -155,6 +155,16 @@ CELERY_RESULT_SERIALIZER = 'json'
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TIMEZONE = TIME_ZONE
 
+DIARIZATION_PYTHON = os.environ.get(
+    'DIARIZATION_PYTHON',
+    str(BASE_DIR / '.diarization-venv' / 'Scripts' / 'python.exe')
+)
+
+DIARIZATION_MODEL = os.environ.get(
+    'DIARIZATION_MODEL',
+    'pyannote/speaker-diarization-community-1'
+)
+
 # Django Channels and Redis
 CHANNEL_REDIS_URL = os.environ.get(
     'CHANNEL_REDIS_URL',

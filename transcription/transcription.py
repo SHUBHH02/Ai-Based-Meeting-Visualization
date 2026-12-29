@@ -19,26 +19,6 @@ os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 from faster_whisper import WhisperModel
 
 
-LANGUAGE_OPTIONS = {
-    "auto": {
-        "label": "Automatic detection",
-        "code": None
-    },
-    "en": {
-        "label": "English",
-        "code": "en"
-    },
-    "hi": {
-        "label": "Hindi",
-        "code": "hi"
-    },
-    "mr": {
-        "label": "Marathi",
-        "code": "mr"
-    }
-}
-
-
 # Model will load only when transcription is requested
 model = None
 
@@ -103,24 +83,18 @@ def get_whisper_model():
     return model
 
 
-def iter_transcription_segments(audio_path, language=None):
+def iter_transcription_segments(audio_path):
     """Yield normalized Whisper segments from one model invocation."""
     try:
         whisper_model = get_whisper_model()
 
         segments, info = whisper_model.transcribe(
             audio_path,
-            language=language,
+            language="en",
             beam_size=5,
             vad_filter=False,
             word_timestamps=True
         )
-
-        yield {
-            "type": "info",
-            "language": info.language,
-            "language_probability": info.language_probability
-        }
 
         for segment in segments:
             yield {
@@ -143,13 +117,9 @@ def iter_transcription_segments(audio_path, language=None):
         raise
 
 
-def transcribe_audio_stream(audio_path, language=None):
+def transcribe_audio_stream(audio_path):
     """Convert normalized segments into progressive browser events."""
-    for event in iter_transcription_segments(audio_path, language):
-        if event["type"] == "info":
-            yield event
-            continue
-
+    for event in iter_transcription_segments(audio_path):
         words = event["words"]
 
         if words:
@@ -176,16 +146,11 @@ def transcribe_audio_stream(audio_path, language=None):
         }
 
 
-def transcribe_audio_segments(audio_path, language=None):
+def transcribe_audio_segments(audio_path):
     """Return a complete timestamped transcript for final processing."""
-    info = None
     transcript_segments = []
 
-    for event in iter_transcription_segments(audio_path, language):
-        if event["type"] == "info":
-            info = event
-            continue
-
+    for event in iter_transcription_segments(audio_path):
         transcript_segments.append({
             "text": event["text"],
             "start": event["start"],
@@ -194,7 +159,5 @@ def transcribe_audio_segments(audio_path, language=None):
         })
 
     return {
-        "language": info["language"],
-        "language_probability": info["language_probability"],
         "segments": transcript_segments
     }

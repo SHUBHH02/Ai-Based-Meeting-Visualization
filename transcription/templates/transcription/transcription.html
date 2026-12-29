@@ -27,15 +27,12 @@
     </div>
 
     <div class="status">
-        Detected language:
-        <strong id="meeting-language">
-            {% if meeting.detected_language %}
-                {{ meeting.detected_language }}
-            {% else %}
-                Pending
-            {% endif %}
-        </strong>
-        <span id="meeting-language-confidence"></span>
+        Transcription language: <strong>English</strong>
+    </div>
+
+    <div class="status">
+        Speaker diarization:
+        <strong id="diarization-status">{{ meeting.diarization_status }}</strong>
     </div>
 
 
@@ -56,9 +53,29 @@
 
     <!-- Transcription Output -->
 
-    <h2>Transcribed Text</h2>
+    <h2>Transcript</h2>
 
-    <div class="transcript" id="transcription-output">{% if meeting.transcription %}{{ meeting.transcription }}{% else %}No transcription generated yet.{% endif %}</div>
+    <div class="transcript transcript-preview" id="transcription-output">
+        {% if meeting.diarization_status == 'Completed' and meeting.speaker_segments %}
+            {% for segment in meeting.speaker_segments %}
+                [{{ segment.speaker }}] {{ segment.text }}
+            {% endfor %}
+        {% elif meeting.transcription %}
+            {{ meeting.transcription }}
+        {% else %}
+            No transcription generated yet.
+        {% endif %}
+    </div>
+
+    <div class="transcript-actions">
+        <button type="button" id="transcript-toggle" hidden>Show More</button>
+        <a
+            class="download-button"
+            href="{% url 'download_transcript' meeting.id %}"
+        >
+            Download as TXT
+        </a>
+    </div>
 
 
     <!-- Streaming Status Message -->
@@ -76,16 +93,6 @@
     >
 
         {% csrf_token %}
-
-        <label for="language">Transcription language</label>
-
-        <select name="language" id="language">
-            {% for code, option in language_options %}
-                <option value="{{ code }}">
-                    {{ option.label }}
-                </option>
-            {% endfor %}
-        </select>
 
         {% if meeting.transcription %}
 
@@ -112,12 +119,6 @@
     </a>
 
 </div>
-
-
-<!-- Legacy HTTP-streaming script retained for reference
-
- -->
-
 
 
     <script src="{% static 'transcription/transcription.js' %}"></script>

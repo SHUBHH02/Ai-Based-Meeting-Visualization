@@ -25,7 +25,6 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
         )
         self.session_path = None
         self.recording_started = False
-        self.selected_language = 'auto'
         self.stop_processed = False
         await self.channel_layer.group_add(
             self.group_name,
@@ -65,8 +64,7 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
                 transcribe_live_snapshot.delay,
                 self.scope['url_route']['kwargs']['meeting_id'],
                 snapshot_path,
-                self.chunk_count,
-                self.selected_language
+                self.chunk_count
             )
 
             await self.send_json({
@@ -104,7 +102,6 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
 
             self.chunk_count = 0
             self.total_bytes = 0
-            self.selected_language = content.get('language', 'auto')
             extension = '.ogg' if 'ogg' in content.get('mime_type', '') else '.webm'
             session_directory = Path(settings.MEDIA_ROOT) / 'live_sessions'
             self.session_path = str(
@@ -143,8 +140,7 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
             if attached:
                 await asyncio.to_thread(
                     transcribe_meeting.delay,
-                    meeting_id,
-                    self.selected_language
+                    meeting_id
                 )
             else:
                 await self._mark_recording_aborted()
@@ -248,3 +244,46 @@ class MicrophoneConsumer(AsyncJsonWebsocketConsumer):
                 'Live recording disconnected before it was stopped.'
             )
             meeting.save(update_fields=['status', 'transcription_error'])
+
+
+class TranscriptionConsumer(AsyncJsonWebsocketConsumer):
+    """Stream uploaded-file transcription events to the detail page."""
+
+    async def connect(self):
+        self.group_name = (
+            f"meeting_transcription_"
+            f"{self.scope['url_route']['kwargs']['meeting_id']}"
+        )
+        await self.channel_layer.group_add(
+            self.group_name,
+            self.channel_name
+        )
+        await self.accept()
+        await self.send_json({
+            'type': 'transcription_connection',
+            'status': 'connected'
+        })
+
+    async def disconnect(self, close_code):
+        await self.channel_layer.group_discard(
+            self.group_name,
+            self.channel_name
+        )
+
+    async def transcription_segment(self, event):
+        await self.send_json({
+            'type': 'transcription_segment',
+            'segment': event['segment']
+        })
+
+    async def transcription_completed(self, event):
+        await self.send_json({
+            'type': 'transcription_completed'
+        })
+
+    async def transcription_error(self, event):
+        await self.send_json({
+            'type': 'transcription_error',
+            'message': event['message']
+        })
+

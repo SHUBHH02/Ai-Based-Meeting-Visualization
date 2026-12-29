@@ -95,3 +95,37 @@ body {
             color: #2563eb;
         }
 
+        .transcript-preview {
+            max-height: 12.6em;
+            overflow: hidden;
+        }
+
+        .transcript-preview.expanded {
+            max-height: none;
+        }
+
+        .transcript-actions {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+        }
+
+        .transcript-actions button,
+        .download-button {
+            display: inline-block;
+            margin-top: 0;
+            padding: 10px 14px;
+            border-radius: 6px;
+            border: none;
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .download-button {
+            background: #475569;
+        }
+

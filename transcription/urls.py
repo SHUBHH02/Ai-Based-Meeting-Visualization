@@ -26,4 +26,10 @@ urlpatterns = [
         name='transcription_status'
     ),
 
+    path(
+        'transcription/<int:id>/download/',
+        views.download_transcript,
+        name='download_transcript'
+    ),
+
 ]
