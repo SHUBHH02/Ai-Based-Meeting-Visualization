@@ -28,6 +28,13 @@ DEBUG = True
 
 ALLOWED_HOSTS = []
 
+# The React development server runs on port 3000 and sends unsafe requests
+# through the Vite proxy to Django on port 8000.
+CSRF_TRUSTED_ORIGINS = [
+    'http://127.0.0.1:3000',
+    'http://localhost:3000',
+]
+
 
 # Application definition
 
@@ -163,6 +170,31 @@ DIARIZATION_PYTHON = os.environ.get(
 DIARIZATION_MODEL = os.environ.get(
     'DIARIZATION_MODEL',
     'pyannote/speaker-diarization-community-1'
+)
+
+TRANSLATION_PYTHON = os.environ.get(
+    'TRANSLATION_PYTHON',
+    str(BASE_DIR / '.venv' / 'Scripts' / 'python.exe')
+)
+
+TRANSLATION_MODEL = os.environ.get(
+    'TRANSLATION_MODEL',
+    'ai4bharat/indictrans2-en-indic-1B'
+)
+
+TRANSLATION_DOCKER = os.environ.get(
+    'TRANSLATION_DOCKER',
+    '0'
+) == '1'
+
+TRANSLATION_DOCKER_COMPOSE_FILE = os.environ.get(
+    'TRANSLATION_DOCKER_COMPOSE_FILE',
+    str(BASE_DIR / 'docker-compose.translation.yml')
+)
+
+TRANSLATION_DOCKER_SERVICE = os.environ.get(
+    'TRANSLATION_DOCKER_SERVICE',
+    'translation-worker'
 )
 
 # Django Channels and Redis

@@ -1,0 +1,17 @@
+services:
+  translation-worker:
+    build:
+      context: .
+      dockerfile: docker/translation.Dockerfile
+    gpus: all
+    working_dir: /app
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HOME: /cache/huggingface
+      TRANSLATION_MODEL: ${TRANSLATION_MODEL:-ai4bharat/indictrans2-en-indic-1B}
+    volumes:
+      - .:/app
+      - translation-huggingface-cache:/cache/huggingface
+
+volumes:
+  translation-huggingface-cache:

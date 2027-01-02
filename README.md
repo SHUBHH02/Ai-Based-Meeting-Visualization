@@ -1,254 +1,271 @@
-# AI-Based Meeting Visualization
+# Meeting Intelligence
 
-An audio meeting transcription application built with Django, Faster-Whisper, Celery, Redis, and SQLite.
+Meeting Intelligence is a local, open-source meeting analysis application. It accepts uploaded audio or live microphone recordings, produces an English transcript, runs speaker diarization in the background, and optionally translates the completed diarized transcript into an Indian language.
 
-## Current capabilities
+The application is split into a React frontend and a Django/Celery backend:
 
-- Upload meeting audio with a title.
-- Store meetings and uploaded files in SQLite and media/.
-- Transcribe audio with Faster-Whisper medium.
-- Use CUDA/float16 on compatible NVIDIA GPUs.
-- Fall back to CPU/int8 automatically when CUDA is unavailable.
-- Select automatic detection, English, Hindi, or Marathi.
-- Store detected language and language confidence.
-- Store a flat transcript and timestamped JSON segments.
-- Queue transcription through Celery and Redis.
-- Preserve previous transcript data when regeneration fails.
-- Recover stale processing records.
-- Poll background transcription status from the transcription page.
+```text
+React/Vite UI :3000
+        │ HTTP API + WebSocket proxy
+        ▼
+Django/Daphne :8000 ── Redis :6379 ── Celery worker
+        │                         │
+        │                         ├─ Faster-Whisper transcription
+        │                         ├─ separate Pyannote diarization process
+        │                         └─ optional Docker IndicTrans2 translation
+        ▼
+SQLite database + media/
+```
 
-## Architecture
+## Current features
 
-~~~text
-Browser
-   |
-   | HTTP request
-   v
-Django view
-   |
-   | Celery task submission
-   v
-Redis broker
-   |
-   v
-Celery worker
-   |
-   v
-Faster-Whisper medium
-   |
-   v
-SQLite MeetingAudio record
-   |
-   v
-Browser status polling and final transcript
-~~~
+- React dashboard, meeting cards, detail view, upload modal, and live-recording screen.
+- File upload with server-side persistence and duplicate-audio detection.
+- Automatic Celery queueing after upload.
+- English transcription with Faster-Whisper medium.
+- GPU/CPU-adaptive transcription: CUDA/FP16 when available, CPU/int8 fallback otherwise.
+- Timestamped transcript segments stored in `MeetingAudio` JSON fields.
+- File-transcription streaming preview through Django Channels WebSockets.
+- Live microphone capture through browser `MediaRecorder` and five-second WebSocket chunks.
+- Server-side live audio storage, partial preview transcription, and final authoritative full-file transcription.
+- One recording per live meeting session.
+- Background speaker diarization through a separate `.diarization-venv` process.
+- Raw transcription remains visible while diarization is pending; speaker-labelled segments replace it only after diarization completes.
+- Optional user-triggered Indian-language translation using IndicTrans2 1B.
+- Translation results are cached per meeting and target language.
+- IST timestamps through Django `Asia/Kolkata` timezone configuration.
+- TXT export for English or completed translations.
+- Dashboard refresh for queued and processing meetings.
 
-The current processing states are:
+## Stack
 
-~~~text
-Queued -> Processing -> Completed
-                    --> Failed
-~~~
-
-## Technology stack
-
-- Python
+- Python 3.12
 - Django 6.1.3
-- Faster-Whisper 1.2.1
-- CTranslate2 4.9.1
+- Django Channels 4.3.2 and Daphne 4.2.3
 - Celery 5.7.0
-- Redis Python client 8.2.1
+- Redis 8.2.1 client with Redis running in Docker
 - SQLite
-- Vite/React prototype in frontend/
+- Faster-Whisper 1.2.1 and CTranslate2 4.9.1
+- React 19, TypeScript, Vite 8, Tailwind CSS 4, and lucide-react
+- Pyannote Community-1 in a separate diarization environment
+- IndicTrans2 1B in an optional Docker translation worker
 
-## Important files
+## Repository layout
 
-~~~text
+```text
 MeetAI/
-  settings.py       Django and Celery configuration
+  settings.py       Django, timezone, Redis, worker, and model configuration
   urls.py           Root URL configuration
-  celery.py         Celery application setup
-  asgi.py           ASGI entry point
+  asgi.py           HTTP/WebSocket entry point
+  celery.py         Celery application
   wsgi.py           WSGI entry point
 
 transcription/
-  models.py         MeetingAudio model
-  views.py          Django views and status endpoint
-  tasks.py          Background transcription task
-  transcription.py  Faster-Whisper engine
-  urls.py            Application routes
-  migrations/       Database migrations
-  management/       Recovery commands
-  templates/        Django templates
+  models.py         MeetingAudio and MeetingTranslation models
+  views.py          React-facing JSON APIs and live-session creation
+  urls.py           API routes
+  tasks.py          Transcription, diarization, live-preview, and translation tasks
+  transcription.py  Faster-Whisper model and segment iterator
+  consumers.py      Microphone and file-transcription WebSocket consumers
+  routing.py        WebSocket routes
+  diarization_worker.py
+  translation_worker.py
+  migrations/
+  management/commands/recover_stale_transcriptions.py
 
-media/              Uploaded audio files
-db.sqlite3          Local database
-frontend/            Separate Vite/React prototype
-~~~
+frontend/
+  src/              React application
+  package.json      Frontend scripts and dependencies
+  vite.config.ts    Dev proxy for Django API and WebSockets
+
+media/              Uploaded audio and temporary processing files
+db.sqlite3          Local development database
+docker/              Translation worker Dockerfile
+docker-compose.translation.yml
+requirements.txt    Main Python environment
+requirements-translation.txt  Translation environment dependencies
+PRD.md              Product requirements and implementation handoff
+```
 
 ## Setup
 
 From the repository root in PowerShell:
 
-~~~powershell
+```powershell
 python -m venv .venv
-.venv/Scripts/Activate.ps1
+.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 python manage.py migrate
-~~~
+```
 
 If PowerShell blocks activation:
 
-~~~powershell
+```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.venv/Scripts/Activate.ps1
-~~~
+.venv\Scripts\Activate.ps1
+```
 
-## GPU and CPU behavior
+Install React dependencies separately:
 
-The application automatically prefers CUDA.
+```powershell
+cd frontend
+npm install
+cd ..
+```
 
-GPU mode:
+## Start the application
 
-~~~text
-medium + CUDA + float16
-~~~
+Redis is required before Celery, Channels, file streaming, or microphone streaming.
 
-CPU fallback:
+### Terminal 1 — Redis
 
-~~~text
-medium + CPU + int8
-~~~
+Create the container once:
 
-The optional CUDA runtime packages for CTranslate2 are:
-
-~~~powershell
-pip install nvidia-cublas-cu12==12.9.2.10 nvidia-cuda-runtime-cu12==12.9.79 nvidia-cuda-nvrtc-cu12==12.9.86
-~~~
-
-The first transcription may download the Faster-Whisper medium model from Hugging Face.
-
-
-## Start Redis
-
-Redis is used as the Celery broker and result backend. No Redis account is required.
-
-Create the local Docker container once:
-
-~~~powershell
+```powershell
 docker run --name meetai-redis -p 6379:6379 -d --restart unless-stopped redis:latest
-~~~
+```
 
-If it already exists:
+For later runs:
 
-~~~powershell
+```powershell
 docker start meetai-redis
-~~~
+docker exec meetai-redis redis-cli ping
+```
 
+Expected response:
 
-## Run the application
+```text
+PONG
+```
 
-Use three terminals.
+### Terminal 2 — Celery
 
-### Terminal 1: Redis
-
-~~~powershell
-docker start meetai-redis
-~~~
-
-### Terminal 2: Celery worker
-
-~~~powershell
+```powershell
+.venv\Scripts\Activate.ps1
 celery -A MeetAI worker -l info --pool=solo
-~~~
+```
 
-The solo pool is suitable for local Windows development.
+The solo pool is the practical local option on Windows.
 
-### Terminal 3: Django
+### Terminal 3 — Django/Daphne
 
-~~~powershell
-python manage.py runserver
-~~~
+```powershell
+.venv\Scripts\Activate.ps1
+python manage.py runserver 127.0.0.1:8000
+```
+
+### Terminal 4 — React/Vite
+
+```powershell
+cd frontend
+npm run dev
+```
 
 Open:
 
-~~~text
-http://127.0.0.1:8000/
-~~~
+```text
+http://127.0.0.1:3000
+```
 
-## Using transcription
+The active UI is React. Django on port 8000 serves the API, media, and WebSocket backend.
 
-1. Upload a meeting title and audio file.
-2. Open the meeting transcription page.
-3. Select Automatic detection, English, Hindi, or Marathi.
-4. Click Generate Transcript or Regenerate Transcript.
-5. The browser submits a Celery task.
-6. The page shows Queued and then Processing.
-7. The page polls status every five seconds.
-8. The final transcript appears when the worker completes.
+## Processing flows
 
-Automatic detection transcribes speech in its original language. It does not translate English into Hindi or Marathi.
+### File upload
 
-## Manual task testing
+```text
+React upload modal
+  -> POST /meetings/upload/
+  -> MeetingAudio(status=Queued)
+  -> Redis/Celery transcribe_meeting
+  -> Faster-Whisper English transcript
+  -> timestamped transcript_segments saved
+  -> MeetingAudio(status=Completed)
+  -> diarize_meeting queued
+  -> speaker_segments saved when diarization completes
+```
 
-List meetings and check whether their audio files exist:
+The meeting detail page connects to:
 
-~~~powershell
-python manage.py shell -c "from transcription.models import MeetingAudio; import os; print([(m.id, m.title, m.audio_file.name, os.path.exists(m.audio_file.path)) for m in MeetingAudio.objects.all()])"
-~~~
+```text
+ws://127.0.0.1:8000/ws/meetings/<id>/transcription/
+```
 
-Choose an ID whose file-exists value is True:
+It displays provisional 15-second transcription blocks while the file task runs. The final database transcript is authoritative.
 
-~~~powershell
-python manage.py shell -c "from transcription.tasks import transcribe_meeting; result = transcribe_meeting.delay(8, 'auto'); print(result.get(timeout=1800))"
-~~~
+### Live microphone
 
-Replace 8 with the selected meeting ID.
+```text
+Dashboard live screen
+  -> POST /live-meeting/start/
+  -> MeetingAudio(status=Recording)
+  -> WebSocket /ws/meetings/<id>/microphone/
+  -> browser MediaRecorder sends five-second binary chunks
+  -> server appends chunks to media/live_sessions/
+  -> accumulated snapshots produce partial preview events
+  -> stop attaches final audio to the same meeting
+  -> transcribe_meeting queues final full-file transcription
+  -> diarization runs after final transcription
+```
 
-Inspect the result:
+The browser is responsible only for microphone capture, waveform rendering, and display. Audio persistence, transcription, diarization, translation, and database state changes are server-side.
 
-~~~powershell
-python manage.py shell -c "from transcription.models import MeetingAudio; m = MeetingAudio.objects.get(id=8); print(m.status); print(m.detected_language); print(m.language_probability); print(len(m.transcript_segments)); print(m.transcription[:200])"
-~~~
+### Translation
 
-## Recovery
+Translation starts only after English transcription and diarization are completed:
 
-Recover jobs stuck in Processing:
+```text
+Translate button
+  -> target language selected
+  -> POST /meetings/<id>/translate/
+  -> Celery translate_meeting
+  -> optional Docker IndicTrans2 worker
+  -> MeetingTranslation row for that language
+  -> React polls /meetings/<id>/translate/status/
+```
 
-~~~powershell
+Translation never calls transcription again. Existing translations are reused when available. The English transcript remains the source of truth.
+
+## Important commands
+
+Recover jobs stuck in processing:
+
+```powershell
 python manage.py recover_stale_transcriptions --minutes 60
-~~~
+```
 
-This marks stale jobs as Failed and records a recovery message. Do not run it while a legitimate job has been processing longer than the selected timeout.
+This marks records stuck beyond the selected threshold as failed. Use it only when a worker has actually stopped or a job is known to be stale.
 
-## Database model
+Inspect a meeting:
 
-MeetingAudio stores:
+```powershell
+python manage.py shell -c "from transcription.models import MeetingAudio; m=MeetingAudio.objects.get(id=MEETING_ID); print(m.status, m.diarization_status, m.transcription[:500])"
+```
 
-- Meeting title.
-- Uploaded audio file.
-- Upload timestamp.
-- Flat transcript.
-- Timestamped transcript segments in a JSON field.
-- Processing status.
-- Processing start time.
-- Transcription error.
-- Detected language.
-- Language probability.
+Replace `MEETING_ID` with a numeric ID.
 
-Timestamped segments are currently stored inside the meeting row rather than as separate database rows.
+## GPU and CPU behavior
 
-## Current limitations and future work
+The main transcription environment selects its device through `WHISPER_DEVICE`:
 
-- Real-time microphone input.
-- WebSocket audio transport.
-- Final full-file correction after live recording.
-- Duplicate chunk handling.
-- Celery progress events beyond status polling.
-- Numerical and trend extraction.
-- Dynamic charts for budgets, sales, revenue, timelines, and other data.
-- Dashboard date-only listing and detail page.
+```text
+auto  -> use CUDA when available, otherwise CPU
+cuda  -> require CUDA
+cpu   -> CPU/int8
+```
 
+The diarization environment remains separate because PyTorch/Pyannote dependencies can conflict with Faster-Whisper and ONNX Runtime. The translation worker can use an NVIDIA GPU through Docker when configured with the NVIDIA Container Toolkit.
+
+## Development rules
+
+- Keep transcription accuracy as the highest priority.
+- Preserve the raw English transcript.
+- Treat the final full-file result as authoritative over partial previews.
+- Show speaker-labelled text only after diarization succeeds.
+- Keep translation optional and user-triggered.
+- Update the relevant requirements file when adding dependencies.
+- Keep processing and persistence on the server; browser code should only handle capture and presentation.
+- Do not commit or push Git changes unless explicitly requested.
 
 

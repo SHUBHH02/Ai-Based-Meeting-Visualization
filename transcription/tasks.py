@@ -1,7 +1,9 @@
 import os
 import json
+import re
 import subprocess
 import tempfile
+from pathlib import Path
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
@@ -9,7 +11,7 @@ from celery import shared_task
 from django.db import transaction
 from django.utils import timezone
 
-from .models import MeetingAudio
+from .models import MeetingAudio, MeetingTranslation
 from .transcription import (
     iter_transcription_segments,
     transcribe_audio_segments
@@ -32,6 +34,8 @@ def _publish_transcription_event(meeting_id, event_type, **payload):
 
 
 TRANSCRIPTION_STREAM_BATCH_SECONDS = 15.0
+MIN_TRANSLATION_BLOCK_SECONDS = 30.0
+MAX_TRANSLATION_BLOCK_SECONDS = 45.0
 
 
 def _publish_transcription_batch(meeting_id, segments):
@@ -227,6 +231,190 @@ def diarize_meeting(meeting_id):
     finally:
         if output_path and os.path.exists(output_path):
             os.remove(output_path)
+
+
+def _merge_translation_segments(segments):
+    """Build larger same-speaker translation blocks at sentence boundaries."""
+    merged = []
+    terminal_punctuation = re.compile(r'[.!?。！？؟]\s*$')
+    current = None
+
+    for segment in segments:
+        if current is None or current['speaker'] != segment['speaker']:
+            if current is not None:
+                merged.append(current)
+            current = {
+                'speaker': segment['speaker'],
+                'text': segment['text'],
+                'start': segment.get('start', 0),
+                'end': segment.get('end', 0)
+            }
+            continue
+
+        current['text'] = f"{current['text']} {segment['text']}".strip()
+        current['end'] = segment.get('end', current['end'])
+        block_duration = current['end'] - current['start']
+        ends_sentence = bool(terminal_punctuation.search(current['text']))
+        if (
+            block_duration >= MIN_TRANSLATION_BLOCK_SECONDS
+            and ends_sentence
+        ) or block_duration >= MAX_TRANSLATION_BLOCK_SECONDS:
+            merged.append(current)
+            current = None
+
+    if current is not None:
+        merged.append(current)
+
+    for segment in merged:
+        if not terminal_punctuation.search(segment['text']):
+            segment['text'] = f"{segment['text']} ."
+
+    return merged
+
+
+@shared_task
+def translate_meeting(meeting_id, target_language):
+    """Translate completed diarized English segments with IndicTrans2 1B."""
+    from django.conf import settings
+
+    meeting = MeetingAudio.objects.get(id=meeting_id)
+    translation, _ = MeetingTranslation.objects.get_or_create(
+        meeting=meeting,
+        target_language=target_language
+    )
+    translation.status = 'Processing'
+    translation.error = ''
+    translation.translated_text = ''
+    translation.translated_segments = []
+    translation.save(update_fields=[
+        'status',
+        'error',
+        'translated_text',
+        'translated_segments',
+        'updated_at'
+    ])
+
+    input_path = None
+    output_path = None
+    try:
+        if meeting.status != 'Completed':
+            raise ValueError('Meeting transcription is not completed.')
+        if meeting.diarization_status != 'Completed':
+            raise ValueError('Meeting diarization is not completed.')
+        if not meeting.speaker_segments:
+            raise ValueError('Meeting has no diarized segments to translate.')
+
+        temporary_directory = Path(settings.BASE_DIR) / 'media' / 'translation_tmp'
+        temporary_directory.mkdir(parents=True, exist_ok=True)
+
+        translation_segments = _merge_translation_segments(
+            meeting.speaker_segments
+        )
+
+        with tempfile.NamedTemporaryFile(
+            mode='w',
+            suffix='.json',
+            encoding='utf-8',
+            delete=False,
+            dir=temporary_directory
+        ) as input_file:
+            input_path = input_file.name
+            json.dump({
+                'target_language': target_language,
+                'segments': translation_segments
+            }, input_file, ensure_ascii=False)
+
+        with tempfile.NamedTemporaryFile(
+            suffix='.json',
+            delete=False,
+            dir=temporary_directory
+        ) as output_file:
+            output_path = output_file.name
+
+        environment = os.environ.copy()
+        environment['TRANSLATION_MODEL'] = settings.TRANSLATION_MODEL
+
+        if settings.TRANSLATION_DOCKER:
+            base_directory = Path(settings.BASE_DIR).resolve()
+            input_relative_path = Path(input_path).resolve().relative_to(
+                base_directory
+            ).as_posix()
+            output_relative_path = Path(output_path).resolve().relative_to(
+                base_directory
+            ).as_posix()
+            command = [
+                'docker',
+                'compose',
+                '-f',
+                settings.TRANSLATION_DOCKER_COMPOSE_FILE,
+                'run',
+                '--rm',
+                '-T',
+                settings.TRANSLATION_DOCKER_SERVICE,
+                'python3',
+                '-m',
+                'transcription.translation_worker',
+                f'/app/{input_relative_path}',
+                f'/app/{output_relative_path}'
+            ]
+        else:
+            command = [
+                settings.TRANSLATION_PYTHON,
+                '-m',
+                'transcription.translation_worker',
+                input_path,
+                output_path
+            ]
+        result = subprocess.run(
+            command,
+            cwd=settings.BASE_DIR,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=60 * 60 * 4
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                result.stderr.strip() or 'Translation subprocess failed.'
+            )
+
+        with open(output_path, 'r', encoding='utf-8') as output_file:
+            translated_segments = json.load(output_file)
+
+        translation.translated_segments = translated_segments
+        translation.translated_text = '\n'.join(
+            f"[{segment['speaker']}] {segment['text']}"
+            for segment in translated_segments
+        )
+        translation.status = 'Completed'
+        translation.error = ''
+        translation.save(update_fields=[
+            'translated_segments',
+            'translated_text',
+            'status',
+            'error',
+            'updated_at'
+        ])
+        return {
+            'meeting_id': meeting.id,
+            'target_language': target_language,
+            'status': translation.status,
+            'segment_count': len(translated_segments)
+        }
+    except Exception as error:
+        translation.status = 'Failed'
+        translation.error = str(error)
+        translation.save(update_fields=['status', 'error', 'updated_at'])
+        return {
+            'meeting_id': meeting.id,
+            'target_language': target_language,
+            'status': translation.status,
+            'error': translation.error
+        }
+    finally:
+        for temporary_path in (input_path, output_path):
+            if temporary_path and os.path.exists(temporary_path):
+                os.remove(temporary_path)
 
 
 MAX_SPEAKER_SEGMENT_SECONDS = 15.0
