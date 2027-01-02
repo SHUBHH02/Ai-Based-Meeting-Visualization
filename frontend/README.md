@@ -1,6 +1,6 @@
 # Meeting Intelligence Frontend
 
-This directory contains the active Stitch-generated React/Vite frontend. The UI is connected to the Django backend through JSON APIs and Django Channels WebSockets.
+This directory contains the active  React/Vite frontend. The UI is connected to the Django backend through JSON APIs and Django Channels WebSockets.
 
 ## Stack
 
@@ -98,7 +98,5 @@ src/
 - Translation is user-triggered and does not rerun transcription.
 - Translation status is polled from Django every five seconds while the request is active.
 
-## Design references
 
-`design/` contains Stitch reference HTML and the original design prompt. It is not imported by the React application and is not required at runtime.
 
